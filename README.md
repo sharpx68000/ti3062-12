@@ -2,7 +2,7 @@
 
 Sistema web desarrollado para la **Evaluación 4 – Proyecto Integrador de Seguridad en Infraestructura Cloud y Redes (T13062)**, correspondiente al número de lista **12**.
 
-- **Autor:** Nombre Apellido (Lista 12)
+- **Autor:** Gabriel Elzo C. (12)
 - **Asignatura:** T13062 – INACAP Sede La Serena
 - **URL Publicada:** https://ti3062-12.pages.dev
 - **Repositorio:** https://github.com/sharpx68000/ti3062-12
