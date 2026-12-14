@@ -5,7 +5,7 @@ Sistema web desarrollado para la **Evaluación 4 – Proyecto Integrador de Segu
 - **Autor:** Nombre Apellido (Lista 12)
 - **Asignatura:** T13062 – INACAP Sede La Serena
 - **URL Publicada:** https://ti3062-12.pages.dev
-- **Repositorio:** https://github.com/TU_USUARIO/ti3062-12
+- **Repositorio:** https://github.com/sharpx68000/ti3062-12
 
 ## Instrucciones de Uso
 
