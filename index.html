@@ -1,98 +1,238 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TI3062 · Sistema de gestión del proyecto</title>
-<meta name="claude:search" content="Sistema web de gestión de proyecto de seguridad cloud. Registra tareas, requerimientos, controles NIST, bitácora y pruebas, y genera un PDF técnico desde los datos.">
-<style>
-:root{--bg:#fff;--fg:#1a1a1a;--mu:#666;--bd:#ddd;--ac:#d6001c;--cd:#f5f5f5}
-@media(prefers-color-scheme:dark){:root{--bg:#161616;--fg:#eee;--mu:#999;--bd:#3a3a3a;--ac:#ff5a70;--cd:#222}}
-*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:var(--bg);color:var(--fg)}
-header{padding:14px 20px;border-bottom:2px solid var(--ac);font-weight:700}
-nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px 20px;border-bottom:1px solid var(--bd)}
-nav button{border:1px solid var(--bd);background:var(--cd);color:var(--fg);padding:6px 12px;border-radius:6px;cursor:pointer}
-nav button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
-main{padding:20px;max-width:1200px;margin:auto}
-h3{margin:22px 0 8px}label{display:block;margin:10px 0 3px;color:var(--mu);font-size:12px}
-input,select,textarea{width:100%;min-width:110px;padding:5px;border:1px solid var(--bd);border-radius:4px;background:var(--bg);color:var(--fg);font:inherit}
-textarea{min-height:60px}.sc{overflow-x:auto}table{border-collapse:collapse}th{text-align:left;font-size:12px;color:var(--mu);padding:4px}td{padding:3px;vertical-align:top}
-button.p{background:var(--ac);color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer;margin:4px 4px 4px 0}
-.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}.k{background:var(--cd);padding:12px;border-radius:8px}.k b{font-size:24px;display:block}
-</style></head><body>
-<header>TI3062 · Sistema de gestión y planificación (Evaluación 4)</header>
-<nav id="nav"></nav><main id="app"></main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
-<script>
-const ROLES=['administración','desarrollo','auditoría'],ES=['Pendiente','En curso','Terminada'];
-const T={
-hitos:{t:'Hitos',c:[['nombre'],['fecha','date']]},
-tareas:{t:'Tareas',c:[['nombre'],['hito'],['rol','sel',ROLES],['responsable'],['inicio','date'],['fin','date'],['dependencia'],['estado','sel',ES]]},
-reqs:{t:'Requerimientos (RF-XX / RNF-XX)',c:[['id'],['tipo','sel',['Funcional','No funcional']],['descripcion','ta']]},
-cloud:{t:'Comparación cloud / multicloud',c:[['proveedor'],['servicio'],['seguridad','ta'],['disponibilidad','ta'],['costo_mensual'],['fuente_costo'],['beneficios','ta'],['limitaciones','ta'],['riesgos','ta']]},
-nist:{t:'Controles NIST SP 800-53 Rev. 5',c:[['codigo'],['riesgo','ta'],['punto_aplicacion'],['capa','sel',['identidad','red','aplicación','proveedor']],['requerimiento'],['estado','sel',['Implementado','Pendiente']]]},
-bitacora:{t:'Bitácora de implementación',c:[['fecha','date'],['configuracion','ta'],['responsable'],['evidencia (título)']]},
-evid:{t:'Evidencias',c:[['titulo'],['descripcion','ta'],['referencia (tarea/control)'],['imagen','img']]},
-pruebas:{t:'Pruebas de validación',c:[['id'],['objetivo','ta'],['comando','ta'],['esperado','ta'],['obtenido','ta'],['resultado','sel',['Aprobada','Fallida']],['captura (título evidencia)'],['nist']]},
-hallazgos:{t:'Hallazgos',c:[['tipo','sel',['falla','desviación','comportamiento esperado','riesgo']],['descripcion','ta'],['RF/RNF'],['nist'],['correccion/mejora','ta']]},
-riesgos:{t:'Riesgos residuales',c:[['riesgo','ta'],['impacto','ta']]},
-mejoras:{t:'Acciones de mejora',c:[['accion','ta'],['nist']]}};
-const L={contexto:'Contexto',actores:'Actores',procesos:'Procesos afectados',necesidades:'Necesidades críticas',caracteristicas:'Características clave (3 a 5)',dependencias:'Dependencias',limitaciones:'Limitaciones',seleccion:'Selección justificada contra RF/RNF',capas:'Integración por capas (identidad, red, aplicación, proveedor)',topologia:'Topología (VPC, subredes, SG, hardening)',disponibilidad:'Disponibilidad: zona justificada, respaldo, restauración, snapshots',contraste:'Contraste con NIST y requerimientos',cia_c:'CIA · Confidencialidad (qué control la protege)',cia_i:'CIA · Integridad',cia_d:'CIA · Disponibilidad',gobti:'Coherencia con Gobierno TI (identidad, acceso, monitoreo, continuidad, respaldo)'};
-const SEED=[['P1','Acceso a la aplicación desde Internet (80/443)','Aplicación operativa, inserta y lista datos','SC-7'],['P2','Escaneo nmap a bd desde el exterior','Sin acceso; sin IP pública','SC-7'],['P3','Conexión web → BD con usuario de aplicación','Exitosa solo desde web','AC-6'],['P4','Salida a Internet desde bd (ping/curl)','Falla','SC-7'],['P5','SSH con contraseña o como root','Rechazado','IA-2'],['P6','SSH administrativo sin TOTP','Rechazado','IA-2(1)'],['P7','Comando no autorizado en sudoers','Denegado y registrado en auditd','AU-2'],['P8','Lectura del volumen LUKS cerrado','Datos ilegibles','SC-28']];
-const fresh=()=>{const p={meta:{estudiante:'',nn:'12',repo:'',url:''},txt:{}};for(const k in T)p[k]=[];p.pruebas=SEED.map(s=>({id:s[0],objetivo:s[1],esperado:s[2],nist:s[3]}));return p};
-let P;try{P=JSON.parse(localStorage.getItem('ti3062')||'null')}catch(e){}P=P||fresh();
-const save=()=>{try{localStorage.setItem('ti3062',JSON.stringify(P))}catch(e){}};
-const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
-function cell(k,i,[f,t,o],v){const a=`data-t="${k}" data-i="${i}" data-k="${f}"`;
-if(t=='sel')return`<select ${a}>${['',...o].map(x=>`<option ${x==v?'selected':''}>${x}</option>`).join('')}</select>`;
-if(t=='img')return(v?`<img src="${v}" height="40"><br>`:'')+`<input type="file" accept="image/*" data-img="${k},${i},${f}">`;
-if(t=='ta')return`<textarea ${a}>${esc(v)}</textarea>`;
-return`<input type="${t=='date'?'date':'text'}" value="${esc(v)}" ${a}>`}
-const tbl=k=>{const c=T[k].c;return`<h3>${T[k].t}</h3><div class="sc"><table><tr>${c.map(x=>`<th>${x[0]}`).join('')}<th></tr>${P[k].map((r,i)=>`<tr>${c.map(x=>`<td>${cell(k,i,x,r[x[0]])}`).join('')}<td><button data-del="${k},${i}">✕</button></tr>`).join('')}</table></div><button class="p" data-add="${k}">+ Agregar</button>`};
-const tx=ks=>ks.map(k=>`<label>${L[k]}</label><textarea data-x="${k}">${esc(P.txt[k])}</textarea>`).join('');
-function panel(){const n=P.tareas.length,st=s=>P.tareas.filter(t=>t.estado==s).length,pr=r=>P.pruebas.filter(p=>p.resultado==r).length;
-const K=(a,b)=>`<div class="k"><b>${a}</b>${b}</div>`;
-return`<div class="g">${K(n?Math.round(st('Terminada')/n*100)+'%':'0%','Avance')}${ES.map(s=>K(st(s),'Tareas '+s.toLowerCase())).join('')}${K(P.nist.filter(c=>c.estado=='Implementado').length+'/'+P.nist.length,'Controles implementados')}${K(pr('Aprobada'),'Pruebas aprobadas')}${K(pr('Fallida'),'Pruebas fallidas')}${K(P.riesgos.length,'Riesgos residuales')}${K(P.hitos.length,'Hitos')}</div>`}
-const V={panel,
-plan:()=>tbl('hitos')+tbl('tareas'),
-prob:()=>tx(['contexto','actores','procesos','necesidades','caracteristicas','dependencias','limitaciones'])+tbl('reqs'),
-cloud:()=>tbl('cloud')+tx(['seleccion']),
-nist:()=>tbl('nist')+tx(['capas']),
-impl:()=>tx(['topologia','disponibilidad'])+tbl('bitacora')+tbl('evid'),
-valid:()=>tbl('pruebas')+tbl('hallazgos')+tx(['contraste','cia_c','cia_i','cia_d','gobti'])+tbl('riesgos')+tbl('mejoras'),
-doc:()=>`<h3>Datos de portada</h3>${['estudiante','nn','repo','url'].map(k=>`<label>${k}</label><input data-m="${k}" value="${esc(P.meta[k])}">`).join('')}<h3>Documento y datos</h3><button class="p" data-gen>Generar PDF</button><button class="p" data-exp>Exportar JSON</button><label>Importar JSON</label><input type="file" accept=".json" data-imp>`};
-const NAMES={panel:'Panel',plan:'Planificación',prob:'Problemática',cloud:'Cloud',nist:'NIST',impl:'Implementación',valid:'Validación y cierre',doc:'Documento'};
-let tab='panel';
-function render(){$nav.innerHTML=Object.keys(V).map(k=>`<button class="${k==tab?'on':''}" data-tab="${k}">${NAMES[k]}</button>`).join('');$app.innerHTML=V[tab]()}
-const $nav=document.getElementById('nav'),$app=document.getElementById('app');
-function comp(f,cb){const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const s=Math.min(1,900/im.width),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.6))};im.src=r.result};r.readAsDataURL(f)}
-document.addEventListener('input',e=>{const d=e.target.dataset;if(d.t)P[d.t][d.i][d.k]=e.target.value;else if(d.x)P.txt[d.x]=e.target.value;else if(d.m)P.meta[d.m]=e.target.value;else return;save()});
-document.addEventListener('click',e=>{const d=e.target.dataset;
-if(d.tab){tab=d.tab;render()}
-else if(d.add){P[d.add].push({});save();render()}
-else if(d.del){const[k,i]=d.del.split(',');P[k].splice(+i,1);save();render()}
-else if('gen' in d)gen();
-else if('exp' in d){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(P,null,2)],{type:'application/json'}));a.download=`proyecto-${P.meta.nn}.json`;a.click()}});
-document.addEventListener('change',e=>{const d=e.target.dataset,f=e.target.files&&e.target.files[0];
-if(d.img&&f){const[k,i,fl]=d.img.split(',');comp(f,u=>{P[k][i][fl]=u;save();render()})}
-else if('imp' in d&&f){const r=new FileReader();r.onload=()=>{try{P=Object.assign(fresh(),JSON.parse(r.result));save();render();alert('Proyecto importado')}catch(x){alert('JSON inválido')}};r.readAsText(f)}
-else if(d.t&&e.target.tagName=='SELECT'&&tab=='panel')render()});
-function gen(){const{jsPDF}=window.jspdf,d=new jsPDF(),M=P.meta;let y=20;
-const pg=()=>{d.addPage();y=20};
-const H=s=>{if(y>250)pg();d.setFontSize(14).setFont(undefined,'bold');d.text(s,14,y);y+=8;d.setFontSize(10).setFont(undefined,'normal')};
-const X=k=>{const s=P.txt[k];if(!s)return;d.splitTextToSize(L[k]+': '+s,180).forEach(r=>{if(y>280)pg();d.text(r,14,y);y+=5});y+=3};
-const TB=k=>{const c=T[k].c.filter(x=>x[1]!='img');if(!P[k].length)return;d.autoTable({startY:y,head:[c.map(x=>x[0])],body:P[k].map(r=>c.map(x=>r[x[0]]||'')),styles:{fontSize:7},margin:{left:14,right:14}});y=d.lastAutoTable.finalY+6};
-d.setFontSize(20).setFont(undefined,'bold');d.text('Proyecto Integrador TI3062',14,y);y+=12;d.setFontSize(11).setFont(undefined,'normal');
-[['Estudiante',M.estudiante],['N° de lista',M.nn],['Fecha de generación',new Date().toLocaleDateString('es-CL')],['URL del sistema',M.url],['URL del repositorio',M.repo]].forEach(r=>{d.text(r[0]+': '+(r[1]||''),14,y);y+=7});y+=6;
-const n=P.tareas.length,te=P.tareas.filter(t=>t.estado=='Terminada').length;
-H('1. Planificación y gestión');d.text('Avance: '+(n?Math.round(te/n*100):0)+'% ('+te+'/'+n+' tareas terminadas)',14,y);y+=6;TB('hitos');TB('tareas');
-H('2. Problemática y requerimientos');['contexto','actores','procesos','necesidades','caracteristicas','dependencias','limitaciones'].forEach(X);TB('reqs');
-H('3. Alternativas cloud');TB('cloud');X('seleccion');
-H('4. Controles NIST');TB('nist');X('capas');
-H('5. Implementación');X('topologia');X('disponibilidad');TB('bitacora');
-P.evid.forEach(v=>{if(y>230)pg();d.setFont(undefined,'bold');d.text(`${v.titulo||''} (${v['referencia (tarea/control)']||''})`,14,y);y+=5;d.setFont(undefined,'normal');d.splitTextToSize(v.descripcion||'',180).forEach(r=>{d.text(r,14,y);y+=5});
-if(v.imagen){const p=d.getImageProperties(v.imagen),w=120,h=Math.min(w*p.height/p.width,90);if(y+h>285)pg();d.addImage(v.imagen,'JPEG',14,y,w*h/(w*p.height/p.width),h);y+=h+6}});
-H('6. Validación');TB('pruebas');TB('hallazgos');X('contraste');
-H('7. Evaluación final');['cia_c','cia_i','cia_d'].forEach(X);TB('riesgos');X('gobti');TB('mejoras');
-d.save(`informe-ti3062-${M.nn}.pdf`)}
-render();
-</script></body></html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TI3062-12 | Sistema de Gestión, Planificación e Informe Técnico</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --border:#334155; --text:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; --err:#ef4444; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); line-height:1.5; }
+    header { background:#020617; border-bottom:1px solid var(--border); padding:1rem 1.5rem; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:1rem; }
+    header h1 { margin:0; font-size:1.15rem; color:var(--accent); }
+    header small { color:var(--muted); display:block; }
+    .toolbar { display:flex; flex-wrap:wrap; gap:.5rem; }
+    button, .btn { background:#1e293b; color:var(--text); border:1px solid var(--border); padding:.5rem .85rem; border-radius:6px; cursor:pointer; font-size:.85rem; font-weight:600; }
+    button:hover { border-color:var(--accent); }
+    .btn-primary { background:#0284c7; border-color:#0284c7; color:#fff; }
+    .btn-primary:hover { background:#0369a1; }
+    .btn-success { background:#15803d; border-color:#15803d; color:#fff; }
+    nav { display:flex; flex-wrap:wrap; gap:.35rem; padding:.75rem 1.5rem; background:#111827; border-bottom:1px solid var(--border); }
+    nav button.active { background:var(--accent); color:#020617; border-color:var(--accent); }
+    main { max-width:1280px; margin:1.5rem auto; padding:0 1.5rem 3rem; }
+    .tab { display:none; }
+    .tab.active { display:block; }
+    .grid-kpi { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:1rem; margin-bottom:1.5rem; }
+    .kpi { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:1rem; }
+    .kpi span { display:block; font-size:.8rem; color:var(--muted); }
+    .kpi strong { font-size:1.6rem; color:var(--accent); }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:8px; padding:1.25rem; margin-bottom:1.25rem; }
+    .card h2, .card h3 { margin-top:0; color:var(--accent); font-size:1.05rem; }
+    .form-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:.75rem; margin-bottom:.75rem; }
+    label { display:block; font-size:.78rem; color:var(--muted); margin-bottom:.2rem; }
+    input, select, textarea { width:100%; background:#0f172a; color:var(--text); border:1px solid var(--border); border-radius:5px; padding:.45rem .6rem; font-size:.88rem; }
+    textarea { min-height:68px; resize:vertical; }
+    table { width:100%; border-collapse:collapse; font-size:.85rem; margin-top:.5rem; }
+    th, td { border:1px solid var(--border); padding:.55rem; text-align:left; vertical-align:top; }
+    th { background:#0f172a; color:var(--accent); }
+    .badge { padding:.15rem .45rem; border-radius:4px; font-size:.75rem; font-weight:700; display:inline-block; }
+    .b-ok { background:#14532d; color:#86efac; }
+    .b-warn { background:#78350f; color:#fde68a; }
+    .b-err { background:#7f1d1d; color:#fca5a5; }
+    .thumb { max-width:140px; max-height:90px; border:1px solid var(--border); border-radius:4px; margin-top:.35rem; display:block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>TI3062-12 · Gestión de Proyecto Seguro en AWS y Gobierno TI</h1>
+      <small id="headerSub">Cargando proyecto...</small>
+    </div>
+    <div class="toolbar">
+      <button onclick="exportJSON()">Exportar JSON</button>
+      <label class="btn" style="margin:0;">Importar JSON <input type="file" accept=".json" onchange="importJSON(event)" hidden /></label>
+      <button onclick="resetFromRepo()">Restaurar JSON Base</button>
+      <button class="btn-success" onclick="generarPDF()">Generar PDF Técnico (Dinámico)</button>
+    </div>
+  </header>
+
+  <nav id="navTabs">
+    <button class="active" data-tab="resumen">1. Resumen y Portada</button>
+    <button data-tab="planificacion">2. Planificación</button>
+    <button data-tab="problematica">3. Problemática y Req.</button>
+    <button data-tab="cloud">4. Multicloud</button>
+    <button data-tab="nist">5. Controles NIST</button>
+    <button data-tab="implementacion">6. Implementación</button>
+    <button data-tab="validacion">7. Validación (P1-P8)</button>
+    <button data-tab="cierre">8. CIA, Riesgos y Gob. TI</button>
+  </nav>
+
+  <main>
+    <!-- TAB 1: RESUMEN Y PORTADA -->
+    <section id="tab-resumen" class="tab active">
+      <div class="grid-kpi" id="kpiContainer"></div>
+      <div class="card">
+        <h2>Datos de Portada del Documento Técnico (Sección 0 del PDF)</h2>
+        <div class="form-grid">
+          <div><label>Nombre Estudiante</label><input id="meta-estudiante" onchange="updateMeta('estudiante', this.value)"></div>
+          <div><label>Número de Lista (NN)</label><input id="meta-numeroLista" onchange="updateMeta('numeroLista', this.value)"></div>
+          <div><label>Asignatura</label><input id="meta-asignatura" onchange="updateMeta('asignatura', this.value)"></div>
+          <div><label>Sede</label><input id="meta-sede" onchange="updateMeta('sede', this.value)"></div>
+          <div><label>Docente</label><input id="meta-docente" onchange="updateMeta('docente', this.value)"></div>
+          <div><label>URL Sistema Publicado (Cloudflare)</label><input id="meta-urlSistema" onchange="updateMeta('urlSistema', this.value)"></div>
+          <div><label>URL Repositorio Público (GitHub)</label><input id="meta-urlRepo" onchange="updateMeta('urlRepo', this.value)"></div>
+          <div><label>Zona de Disponibilidad AWS</label><input id="meta-zonaDisponibilidad" onchange="updateMeta('zonaDisponibilidad', this.value)"></div>
+        </div>
+        <label>Justificación Zona de Disponibilidad</label>
+        <textarea id="meta-justificacionAz" onchange="updateMeta('justificacionAz', this.value)"></textarea>
+      </div>
+    </section>
+
+    <!-- TAB 2: PLANIFICACION -->
+    <section id="tab-planificacion" class="tab">
+      <div class="card">
+        <h2>Hitos del Proyecto (Mínimo 3)</h2>
+        <div id="hitosTable"></div>
+      </div>
+      <div class="card">
+        <h2>Planificación de Tareas por Rol (Mínimo 10)</h2>
+        <div class="form-grid">
+          <div><label>ID</label><input id="new-t-id" placeholder="T-11"></div>
+          <div><label>Hito</label><input id="new-t-hito" placeholder="H-03"></div>
+          <div><label>Tarea</label><input id="new-t-nombre" placeholder="Descripción de tarea"></div>
+          <div><label>Rol</label><select id="new-t-rol"><option value="administración">administración</option><option value="desarrollo">desarrollo</option><option value="auditoría">auditoría</option></select></div>
+          <div><label>Inicio</label><input type="date" id="new-t-inicio" value="2026-12-14"></div>
+          <div><label>Término</label><input type="date" id="new-t-termino" value="2026-12-14"></div>
+          <div><label>Dependencia</label><input id="new-t-dep" placeholder="T-10"></div>
+          <div><label>Estado</label><select id="new-t-estado"><option>Completada</option><option>En progreso</option><option>Pendiente</option></select></div>
+        </div>
+        <button class="btn-primary" onclick="addTarea()">+ Agregar Tarea</button>
+        <div id="tareasTable"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PROBLEMATICA -->
+    <section id="tab-problematica" class="tab">
+      <div class="card">
+        <h2>Problemática, Dependencias y Limitaciones</h2>
+        <label>Contexto del Problema</label><textarea id="prob-contexto" onchange="updateProb('contexto', this.value)"></textarea>
+        <label>Procesos Afectados</label><textarea id="prob-procesos" onchange="updateProb('procesosAfectados', this.value)"></textarea>
+        <label>Necesidades Críticas</label><textarea id="prob-necesidades" onchange="updateProb('necesidadesCriticas', this.value)"></textarea>
+        <label>Dependencias Técnicas y Operativas</label><textarea id="prob-dependencias" onchange="updateProb('dependencias', this.value)"></textarea>
+        <label>Limitaciones (AWS Academy y Mitigación OS)</label><textarea id="prob-limitaciones" onchange="updateProb('limitaciones', this.value)"></textarea>
+        <h3>Actores e Impacto</h3>
+        <div id="actoresList"></div>
+        <h3>Características Clave (3 a 5)</h3>
+        <div id="caracteristicasList"></div>
+      </div>
+      <div class="card">
+        <h2>Requerimientos Funcionales (RF) y No Funcionales (RNF)</h2>
+        <div id="reqTables"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MULTICLOUD -->
+    <section id="tab-cloud" class="tab">
+      <div class="card">
+        <h2>Comparativa Multicloud (Costos desde Calculadoras Oficiales)</h2>
+        <div id="cloudTable"></div>
+        <label style="margin-top:1rem;">Selección Justificada contra RF/RNF y Gobierno TI</label>
+        <textarea id="cloud-seleccion" onchange="projectData.cloud.seleccionJustificada=this.value; saveLocal();"></textarea>
+      </div>
+    </section>
+
+    <!-- TAB 5: NIST -->
+    <section id="tab-nist" class="tab">
+      <div class="card">
+        <h2>Componentes con Control de Acceso</h2>
+        <div id="componentesTable"></div>
+      </div>
+      <div class="card">
+        <h2>Controles NIST SP 800-53 Rev. 5</h2>
+        <div id="nistTable"></div>
+      </div>
+      <div class="card">
+        <h2>Integración de Seguridad por Capas</h2>
+        <div id="capasTable"></div>
+      </div>
+    </section>
+
+    <!-- TAB 6: IMPLEMENTACION -->
+    <section id="tab-implementacion" class="tab">
+      <div class="card">
+        <h2>Arquitectura Desplegada en AWS (VPC-12)</h2>
+        <label>Topología y Direccionamiento</label><textarea id="imp-topologia" onchange="projectData.implementacion.topologia=this.value; saveLocal();"></textarea>
+        <label>Endurecimiento OS (Unidad 2)</label><textarea id="imp-endurecimiento" onchange="projectData.implementacion.endurecimiento=this.value; saveLocal();"></textarea>
+        <label>Disponibilidad, Respaldos LUKS y Snapshots</label><textarea id="imp-disponibilidad" onchange="projectData.implementacion.disponibilidad=this.value; saveLocal();"></textarea>
+      </div>
+      <div class="card">
+        <h2>Bitácora de Implementación y Evidencias Técnicas</h2>
+        <div class="form-grid">
+          <div><label>ID</label><input id="ev-id" placeholder="EV-06"></div>
+          <div><label>Fecha</label><input type="date" id="ev-fecha" value="2026-12-14"></div>
+          <div><label>Responsable</label><input id="ev-resp" value="admin12"></div>
+          <div><label>Ref. Tarea/Control</label><input id="ev-ref" placeholder="T-07 / SC-28"></div>
+          <div><label>Título Evidencia</label><input id="ev-titulo" placeholder="Snapshot EBS y Restauración"></div>
+          <div><label>Captura PNG/JPG (Sin llaves/secretos)</label><input type="file" id="ev-img" accept="image/*"></div>
+        </div>
+        <label>Descripción Técnica</label><textarea id="ev-desc" placeholder="Detalle técnico de la evidencia..."></textarea>
+        <button class="btn-primary" onclick="addBitacora()">+ Registrar Evidencia en Bitácora</button>
+        <div id="bitacoraTable"></div>
+      </div>
+    </section>
+
+    <!-- TAB 7: VALIDACION -->
+    <section id="tab-validacion" class="tab">
+      <div class="card">
+        <h2>Pruebas de Validación Técnica (P1 a P8)</h2>
+        <p style="color:var(--muted);font-size:.85rem;">Puedes adjuntar la captura de pantalla de cada prueba directamente en su fila para incrustarla en el PDF.</p>
+        <div id="pruebasTable"></div>
+      </div>
+      <div class="card">
+        <h2>Hallazgos Técnicos y Contraste NIST</h2>
+        <div class="form-grid">
+          <div><label>ID</label><input id="h-id" placeholder="HLL-04"></div>
+          <div><label>Clasificación</label><select id="h-tipo"><option>falla</option><option>desviación</option><option>comportamiento esperado</option><option>riesgo</option></select></div>
+          <div><label>Req. Asociado</label><input id="h-req" placeholder="RNF-02"></div>
+          <div><label>Control NIST</label><input id="h-nist" placeholder="IA-2(1)"></div>
+        </div>
+        <label>Descripción del Hallazgo</label><input id="h-desc" placeholder="Descripción...">
+        <label>Riesgo e Impacto</label><input id="h-riesgo" placeholder="Riesgo e impacto...">
+        <label>Acción Correctiva / Mejora</label><input id="h-accion" placeholder="Acción aplicada...">
+        <button class="btn-primary" style="margin-top:.5rem;" onclick="addHallazgo()">+ Agregar Hallazgo</button>
+        <div id="hallazgosTable"></div>
+      </div>
+    </section>
+
+    <!-- TAB 8: CIERRE Y GOBIERNO TI -->
+    <section id="tab-cierre" class="tab">
+      <div class="card">
+        <h2>Análisis CIA (Confidencialidad, Integridad, Disponibilidad)</h2>
+        <div id="ciaTable"></div>
+      </div>
+      <div class="card">
+        <h2>Riesgos Residuales (Mínimo 3)</h2>
+        <div id="riesgosTable"></div>
+      </div>
+      <div class="card">
+        <h2>Coherencia con Gobierno TI</h2>
+        <div class="form-grid">
+          <div><label>Identidad</label><textarea id="gob-identidad" onchange="projectData.evaluacionFinal.gobiernoTI.identidad=this.value; saveLocal();"></textarea></div>
+          <div><label>Acceso</label><textarea id="gob-acceso" onchange="projectData.evaluacionFinal.gobiernoTI.acceso=this.value; saveLocal();"></textarea></div>
+          <div><label>Monitoreo</label><textarea id="gob-monitoreo" onchange="projectData.evaluacionFinal.gobiernoTI.monitoreo=this.value; saveLocal();"></textarea></div>
+          <div><label>Continuidad</label><textarea id="gob-continuidad" onchange="projectData.evaluacionFinal.gobiernoTI.continuidad=this.value; saveLocal();"></textarea></div>
+          <div><label>Respaldo</label><textarea id="gob-respaldo" onchange="projectData.evaluacionFinal.gobiernoTI.respaldo=this.value; saveLocal();"></textarea></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Acciones de Mejora (Mínimo 3)</h2>
+        <div id="mejorasTable"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
